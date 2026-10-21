@@ -41,8 +41,10 @@ on:
         default: false
 
 env:
-  PJPROJECT_REPO: itsyourap/pjproject
-  PJPROJECT_REF: rustone-2.17
+  # JFC's pjproject: RusTone's fork plus the JioFiber/AirFiber router
+  # patches (the +sip.instance parameter in every Contact header).
+  PJPROJECT_REPO: JFC-Group/JFC-pjproject
+  PJPROJECT_REF: jfc-rustone-2.17
   CARGO_PACKAGER_VERSION: 0.11.8
   CARGO_TERM_COLOR: always
 
