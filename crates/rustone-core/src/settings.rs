@@ -79,7 +79,8 @@ impl Default for SipSettings {
             dns_srv: false,
             dns_srv_ns: String::new(),
             network_changes: true,
-            audio_codecs: "PCMA/8000/1 PCMU/8000/1".into(),
+            // JioFiber/AirFiber lines speak AMR (wideband first).
+            audio_codecs: "AMR-WB/16000/1 AMR/8000/1".into(),
             vad: false,
             ec: true,
             opus_stereo: false,
@@ -530,6 +531,19 @@ mod tests {
     }
 
     #[test]
+    fn audio_codecs_default_to_amr() {
+        assert_eq!(Settings::default().sip.audio_codecs, "AMR-WB/16000/1 AMR/8000/1");
+    }
+
+    #[test]
+    fn features_default_on() {
+        assert_eq!(Settings::default().features, FeatureSettings { presence: true, messages: true, transfer: true, video: true });
+        let f = Settings::from_toml("[features]
+presence = false").unwrap().features;
+        assert!(!f.presence && f.messages && f.transfer);
+    }
+
+    #[test]
     fn missing_file_is_default() {
         let s = Settings::load(Path::new("definitely/not/here/settings.toml")).unwrap();
         assert_eq!(s, Settings::default());
@@ -605,13 +619,6 @@ size = [400.0, 900.0]
 ").unwrap();
         tall.grow_window_to_default();
         assert_eq!(tall.ui.window.size, Some([400.0, 900.0]));
-    }
-
-    #[test]
-    fn features_default_on() {
-        assert_eq!(Settings::default().features, FeatureSettings { presence: true, messages: true, transfer: true, video: true });
-        let f = Settings::from_toml("[features]\npresence = false").unwrap().features;
-        assert!(!f.presence && f.messages && f.transfer);
     }
 
     #[test]
