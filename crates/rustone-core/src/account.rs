@@ -63,6 +63,10 @@ pub struct Account {
     pub ice: bool,
     pub allow_rewrite: bool,
     pub disable_session_timer: bool,
+    /// Set up from a JioFiber/AirFiber router ("Connect JioFiber/AirFiber"):
+    /// the router decides the server, user, password and transport.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provisioning: Option<crate::jiofiber::Provisioning>,
 }
 
 impl Default for Account {
@@ -90,6 +94,7 @@ impl Default for Account {
             ice: false,
             allow_rewrite: false,
             disable_session_timer: false,
+            provisioning: None,
         }
     }
 }
@@ -147,6 +152,22 @@ pub struct LocalAccount {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn router_provisioning_is_saved_with_the_account() {
+        use crate::jiofiber::{Mode, Provisioning};
+        let account = Account {
+            id: 3,
+            provisioning: Some(Provisioning { router: "192.168.0.1".into(), mode: Mode::Temporary, auto_refresh: false, expires_at: Some(1_900_000_000) }),
+            ..Account::default()
+        };
+        let text = toml::to_string(&account).unwrap();
+        let read: Account = toml::from_str(&text).unwrap();
+        assert_eq!(read.provisioning, account.provisioning);
+        // Ordinary accounts carry no provisioning table.
+        assert!(!toml::to_string(&Account::default()).unwrap().contains("provisioning"));
+        assert_eq!(toml::from_str::<Account>("id = 1").unwrap().provisioning, None);
+    }
 
     #[test]
     fn number_is_the_user_part() {

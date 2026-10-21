@@ -9,6 +9,7 @@ pub mod directory;
 pub mod hid;
 pub mod history;
 pub mod hooks;
+pub mod jiofiber;
 pub mod messages;
 pub mod rules;
 pub mod secrets;
