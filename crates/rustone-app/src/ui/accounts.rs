@@ -20,8 +20,18 @@ pub struct Draft {
     pub error: Option<String>,
 }
 
+/// What the Save button should do with a draft.
+#[derive(Debug, PartialEq, Eq)]
+enum SaveCheck {
+    Save,
+    /// An existing account saved without changes: nothing to write.
+    Unchanged,
+}
+
 impl Draft {
-    fn validate(&self) -> Result<(), String> {
+    /// Whether the draft can be saved, given the saved `accounts`: it needs
+    /// a user and a host, and may not repeat another account exactly.
+    fn validate(&self, accounts: &[Account]) -> Result<SaveCheck, String> {
         let a = &self.account;
         if a.username.trim().is_empty() {
             return Err("Enter a username.".into());
@@ -29,7 +39,13 @@ impl Draft {
         if a.server.trim().is_empty() && a.domain.trim().is_empty() {
             return Err("Enter a SIP server or a domain.".into());
         }
-        Ok(())
+        if accounts.iter().any(|other| other.id != a.id && other.same_as(a)) {
+            return Err("An account with exactly these settings already exists.".into());
+        }
+        if a.id != 0 && accounts.iter().any(|saved| saved.id == a.id && saved.same_as(a)) {
+            return Ok(SaveCheck::Unchanged);
+        }
+        Ok(SaveCheck::Save)
     }
 }
 
@@ -233,11 +249,12 @@ pub fn editor(ui: &mut Ui, app: &mut App, p: &Palette) {
         }
         ui.columns(2, |cols| {
             if widgets::primary_button(&mut cols[0], p, "Save", p.accent).clicked() {
-                match draft.validate() {
-                    Ok(()) => {
+                match draft.validate(&app.settings.accounts) {
+                    Ok(SaveCheck::Save) => {
                         app.save_account(draft.account.clone());
                         close = true;
                     }
+                    Ok(SaveCheck::Unchanged) => close = true,
                     Err(e) => draft.error = Some(e),
                 }
             }
@@ -348,10 +365,26 @@ mod tests {
     #[test]
     fn drafts_need_user_and_host() {
         let mut d = Draft::default();
-        assert!(d.validate().is_err());
+        assert!(d.validate(&[]).is_err());
         d.account.username = "1001".into();
-        assert!(d.validate().is_err());
+        assert!(d.validate(&[]).is_err());
         d.account.domain = "pbx.local".into();
-        assert!(d.validate().is_ok());
+        assert_eq!(d.validate(&[]), Ok(SaveCheck::Save));
+    }
+
+    #[test]
+    fn an_identical_account_is_not_saved_twice() {
+        let saved = Account { id: 1, username: "1001".into(), domain: "pbx.local".into(), password: "pw".into(), ..Account::default() };
+        // The same settings again as a new account: refused.
+        let again = Draft { account: Account { id: 0, ..saved.clone() }, ..Draft::default() };
+        assert!(again.validate(std::slice::from_ref(&saved)).is_err());
+        // Different in anything (here the name): a second account is fine.
+        let other = Draft { account: Account { id: 0, label: "Second".into(), ..saved.clone() }, ..Draft::default() };
+        assert_eq!(other.validate(std::slice::from_ref(&saved)), Ok(SaveCheck::Save));
+        // The account itself, unchanged: nothing to save.
+        let same = Draft { account: saved.clone(), ..Draft::default() };
+        assert_eq!(same.validate(std::slice::from_ref(&saved)), Ok(SaveCheck::Unchanged));
+        let edited = Draft { account: Account { display_name: "Ada".into(), ..saved.clone() }, ..Draft::default() };
+        assert_eq!(edited.validate(std::slice::from_ref(&saved)), Ok(SaveCheck::Save));
     }
 }

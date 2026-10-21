@@ -100,6 +100,21 @@ impl Default for Account {
 }
 
 impl Account {
+    /// Whether `other` has exactly the same settings: every field but the
+    /// id, and for router-made accounts but the credentials' expiry (which
+    /// moves with every request even when the credentials don't).
+    pub fn same_as(&self, other: &Account) -> bool {
+        let comparable = |a: &Account| {
+            let mut a = a.clone();
+            a.id = 0;
+            if let Some(provisioning) = &mut a.provisioning {
+                provisioning.expires_at = None;
+            }
+            a
+        };
+        comparable(self) == comparable(other)
+    }
+
     /// The account's own number: the username without `sip:` or `@host`.
     pub fn number(&self) -> &str {
         let user = self.username.trim();
@@ -152,6 +167,19 @@ pub struct LocalAccount {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accounts_are_the_same_when_all_but_the_id_match() {
+        use crate::jiofiber::Provisioning;
+        let a = Account { id: 1, label: "Office".into(), server: "pbx.example".into(), username: "1001".into(), password: "pw".into(), ..Account::default() };
+        assert!(a.same_as(&Account { id: 7, ..a.clone() }));
+        assert!(!a.same_as(&Account { label: "Home".into(), ..a.clone() }));
+        assert!(!a.same_as(&Account { password: "other".into(), ..a.clone() }));
+        let router = Account { provisioning: Some(Provisioning { router: "192.168.0.1".into(), expires_at: Some(1), ..Provisioning::default() }), ..a.clone() };
+        let later = Account { provisioning: Some(Provisioning { expires_at: Some(2), ..router.provisioning.clone().unwrap() }), ..router.clone() };
+        assert!(router.same_as(&later), "a new expiry alone doesn't make it different");
+        assert!(!router.same_as(&a));
+    }
 
     #[test]
     fn router_provisioning_is_saved_with_the_account() {
