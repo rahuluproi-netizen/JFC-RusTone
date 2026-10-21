@@ -11,6 +11,8 @@ mod headset;
 mod hookrun;
 mod icons;
 mod idle;
+#[expect(dead_code, reason = "the Connect JioFiber/AirFiber page uses it (next commit)")]
+mod jiofiber;
 mod media_keys;
 mod netwatch;
 mod phonebook;

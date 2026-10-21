@@ -100,6 +100,12 @@ rfd = "0.17.2"
 ureq = "3.4.2"
 user-idle = "0.6.0"
 hidapi = "2.6.7"
+# JioFiber/AirFiber router: its self-signed HTTPS (with ureq's ring
+# backend), the default gateway, and this computer's name.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+percent-encoding = "2"
+netdev = "0.46"
+gethostname = "1"
 
 [dev-dependencies]
 egui_kittest = "0.36.1"
