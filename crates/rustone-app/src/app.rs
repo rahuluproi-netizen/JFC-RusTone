@@ -621,6 +621,11 @@ impl App {
         v
     }
 
+    /// Wakes the shell, for work finishing on other threads.
+    pub fn waker(&self) -> &Waker {
+        &self.waker
+    }
+
     /// Shows `text` briefly at the bottom of the window.
     pub fn notify(&mut self, text: impl Into<String>) {
         self.sip.calls.notice = Some((text.into(), Instant::now()));

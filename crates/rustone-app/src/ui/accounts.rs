@@ -63,6 +63,10 @@ pub fn list(ui: &mut Ui, app: &mut App, p: &Palette) {
         if ui.add(egui::Button::new(egui::RichText::new("＋  Add account").font(Weight::Medium.font_id(14.0)))).clicked() {
             app.ui.account_draft = Some(Draft::default());
         }
+        ui.add_space(2.0);
+        if ui.add(egui::Button::new(egui::RichText::new("Connect JioFiber/AirFiber").font(Weight::Medium.font_id(14.0)))).clicked() {
+            app.ui.jiofiber = Some(super::jiofiber::Connect::start(app));
+        }
     });
 
     ui.add_space(12.0);

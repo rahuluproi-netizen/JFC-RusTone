@@ -4,6 +4,7 @@ mod accounts;
 pub(crate) mod call;
 mod contacts;
 mod history;
+mod jiofiber;
 mod messages;
 pub mod debug;
 mod dialer;
@@ -59,6 +60,8 @@ pub struct UiState {
     pub shortcut_draft: Option<(Option<usize>, rustone_core::settings::Shortcut)>,
     pub dialer: dialer::DialerState,
     pub account_draft: Option<accounts::Draft>,
+    /// The "Connect JioFiber/AirFiber" page.
+    pub jiofiber: Option<jiofiber::Connect>,
     /// Showing the dialer during a call ("Add call").
     pub adding_call: bool,
     pub call_panel: call::CallPanel,

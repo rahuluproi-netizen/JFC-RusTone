@@ -944,6 +944,11 @@ pub fn show_window(ctx: &egui::Context, app: &mut App) {
                     ui.set_max_width(560.0);
                     super::accounts::editor(ui, app, &p);
                 });
+            } else if app.ui.jiofiber.is_some() {
+                ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
+                    ui.set_max_width(560.0);
+                    super::jiofiber::page(ui, app, &p);
+                });
             } else {
                 ui.horizontal(|ui| {
                     ui.heading("Settings");

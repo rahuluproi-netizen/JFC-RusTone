@@ -22,6 +22,12 @@ const IO_TIMEOUT: Duration = Duration::from_secs(30);
 /// A blocking task on a thread of its own; [`Job::poll`] takes its result.
 pub struct Job<T>(Receiver<T>);
 
+impl<T> std::fmt::Debug for Job<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Job")
+    }
+}
+
 impl<T: Send + 'static> Job<T> {
     pub fn start(waker: &Waker, work: impl FnOnce() -> T + Send + 'static) -> Self {
         let (tx, rx) = mpsc::channel();
