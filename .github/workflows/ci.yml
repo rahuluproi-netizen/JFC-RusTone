@@ -119,31 +119,47 @@ jobs:
     with: { name: macos-x64, os: macos-15-intel, target: x86_64-apple-darwin, arch: x64 }
     secrets: inherit
 
+  # Version tags: v1.2.3 drafts a GitHub Release (RusTone's own); jfc-v1.2.3
+  # publishes one at once (this JFC build).
   release:
     name: release
     # Every platform's installers, so a failing chain blocks the release.
     needs: [windows-x64, windows-arm64, linux-x64, linux-arm64, macos-arm64, macos-x64]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/jfc-v')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
       - name: The tag matches the version
+        id: version
         run: |
           version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "rustone-app") | .version')
-          if [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
+          tagged=${GITHUB_REF_NAME#jfc-}
+          tagged=${tagged#v}
+          if [ "$tagged" != "$version" ]; then
             echo "::error::tag $GITHUB_REF_NAME doesn't match the version $version in Cargo.toml"
             exit 1
           fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v8
         with:
           pattern: packages-*
           path: release
           merge-multiple: true
-      - name: Draft the release
+      - name: Draft the release (v tags)
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           ls -la release
-          gh release create "$GITHUB_REF_NAME" release/* --draft --generate-notes --title "RusTone ${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" release/* --draft --generate-notes --title "RusTone $VERSION"
+      - name: Publish the release (jfc-v tags)
+        if: startsWith(github.ref, 'refs/tags/jfc-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          ls -la release
+          gh release create "$GITHUB_REF_NAME" release/* --latest --generate-notes --title "JFC-RusTone $VERSION"
