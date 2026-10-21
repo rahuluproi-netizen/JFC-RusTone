@@ -228,7 +228,8 @@ pub enum DenyIncoming {
     OtherUserOrDomain,
 }
 
-/// Features a provider may not support, each on unless turned off.
+/// Features a provider may not support. JioFiber/AirFiber lines have no
+/// presence, messages or transfer, so those start off; video starts on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct FeatureSettings {
@@ -247,7 +248,7 @@ pub struct FeatureSettings {
 
 impl Default for FeatureSettings {
     fn default() -> Self {
-        Self { presence: true, messages: true, transfer: true, video: true }
+        Self { presence: false, messages: false, transfer: false, video: true }
     }
 }
 
@@ -531,16 +532,15 @@ mod tests {
     }
 
     #[test]
-    fn audio_codecs_default_to_amr() {
-        assert_eq!(Settings::default().sip.audio_codecs, "AMR-WB/16000/1 AMR/8000/1");
-    }
-
-    #[test]
-    fn features_default_on() {
-        assert_eq!(Settings::default().features, FeatureSettings { presence: true, messages: true, transfer: true, video: true });
-        let f = Settings::from_toml("[features]
-presence = false").unwrap().features;
-        assert!(!f.presence && f.messages && f.transfer);
+    fn jiofiber_defaults() {
+        let s = Settings::default();
+        assert_eq!(s.sip.audio_codecs, "AMR-WB/16000/1 AMR/8000/1");
+        assert_eq!(s.features, FeatureSettings { presence: false, messages: false, transfer: false, video: true });
+        // Saved choices still win.
+        let saved = Settings::from_toml("[features]
+messages = true
+").unwrap();
+        assert!(saved.features.messages && !saved.features.presence);
     }
 
     #[test]
