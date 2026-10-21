@@ -3,6 +3,7 @@
 use egui::{Sense, Ui, Vec2, vec2};
 use fastframe_fonts::Weight;
 use rustone_core::account::{Account, SrtpMode, Transport};
+use rustone_core::jiofiber::{Mode, Provisioning};
 
 use super::widgets::{self, card, section_title, setting_row};
 use crate::app::App;
@@ -145,16 +146,27 @@ pub fn editor(ui: &mut Ui, app: &mut App, p: &Palette) {
         });
         ui.add_space(8.0);
         let a = &mut draft.account;
+        // Set up from a JioFiber/AirFiber router: the router decides the
+        // server, user, password and transport.
+        let locked = a.provisioning.is_some();
+        if let Some(provisioning) = &mut a.provisioning {
+            router_card(ui, p, provisioning);
+            ui.add_space(12.0);
+        }
 
         section_title(ui, p, "Account");
         card(ui, p, |ui| {
             widgets::text_field(ui, p, "Account name", "Optional, e.g. Office", &mut a.label);
-            widgets::text_field(ui, p, "SIP server", "Registrar, e.g. sip.example.com", &mut a.server);
-            widgets::text_field(ui, p, "SIP proxy", "Optional outbound proxy(s), space-separated", &mut a.proxy);
-            widgets::text_field(ui, p, "Username", "User or number", &mut a.username);
-            widgets::text_field(ui, p, "Domain", "Added to numbers without @", &mut a.domain);
-            widgets::password_field(ui, p, "Password", &mut a.password, &mut draft.show_password);
-            widgets::text_field(ui, p, "Login", "Authentication user, if not the username", &mut a.auth_id);
+            lockable(ui, locked, |ui| {
+                widgets::text_field(ui, p, "SIP server", "Registrar, e.g. sip.example.com", &mut a.server);
+                widgets::text_field(ui, p, "SIP proxy", "Optional outbound proxy(s), space-separated", &mut a.proxy);
+                widgets::text_field(ui, p, "Username", "User or number", &mut a.username);
+                widgets::text_field(ui, p, "Domain", "Added to numbers without @", &mut a.domain);
+            });
+            widgets::password_field(ui, p, "Password", &mut a.password, &mut draft.show_password, locked);
+            lockable(ui, locked, |ui| {
+                widgets::text_field(ui, p, "Login", "Authentication user, if not the username", &mut a.auth_id);
+            });
             widgets::text_field(ui, p, "Display name", "Optional", &mut a.display_name);
         });
 
@@ -162,7 +174,9 @@ pub fn editor(ui: &mut Ui, app: &mut App, p: &Palette) {
         section_title(ui, p, "Connection");
         card(ui, p, |ui| {
             ui.label(egui::RichText::new("Transport").size(12.0).color(p.secondary));
-            widgets::segmented(ui, p, &mut a.transport, &[(Transport::Udp, None, "UDP"), (Transport::Tcp, None, "TCP"), (Transport::Tls, Some(Icon::Lock), "TLS")]);
+            lockable(ui, locked, |ui| {
+                widgets::segmented(ui, p, &mut a.transport, &[(Transport::Udp, None, "UDP"), (Transport::Tcp, None, "TCP"), (Transport::Tls, Some(Icon::Lock), "TLS")]);
+            });
             ui.add_space(4.0);
             ui.label(egui::RichText::new("Media encryption (SRTP)").size(12.0).color(p.secondary));
             egui::ComboBox::from_id_salt("srtp")
@@ -238,6 +252,45 @@ pub fn editor(ui: &mut Ui, app: &mut App, p: &Palette) {
     if !close {
         app.ui.account_draft = Some(draft);
     }
+}
+
+/// Draws `add` read-only when `locked` (the router decides those fields).
+fn lockable(ui: &mut Ui, locked: bool, add: impl FnOnce(&mut Ui)) {
+    if locked {
+        ui.add_enabled_ui(false, add);
+    } else {
+        add(ui);
+    }
+}
+
+/// Where a router-made account's credentials come from, and whether they
+/// are renewed by themselves.
+fn router_card(ui: &mut Ui, p: &Palette, provisioning: &mut Provisioning) {
+    section_title(ui, p, "JioFiber/AirFiber");
+    card(ui, p, |ui| {
+        let kind = match provisioning.mode {
+            Mode::Temporary => "temporary",
+            Mode::Permanent => "permanent",
+        };
+        ui.label(
+            egui::RichText::new(format!(
+                "Set up from the router at {} with {kind} SIP credentials. The router decides the server, user, password and transport.",
+                provisioning.router
+            ))
+            .size(13.0)
+            .color(p.secondary),
+        );
+        if let Some(expires_at) = provisioning.expires_at.and_then(|t| jiff::Timestamp::from_second(t).ok()) {
+            let local = expires_at.to_zoned(jiff::tz::TimeZone::system());
+            ui.label(egui::RichText::new(format!("The credentials expire on {}.", local.strftime("%-d %b %Y, %H:%M"))).size(12.0).color(p.dim));
+        }
+        if provisioning.mode == Mode::Temporary {
+            ui.add_space(4.0);
+            setting_row(ui, p, "Refresh SIP credentials automatically", Some("Ask the router for new ones when these expire or stop working"), |ui| {
+                widgets::toggle(ui, p, &mut provisioning.auto_refresh, "Refresh SIP credentials automatically");
+            });
+        }
+    });
 }
 
 fn srtp_label(mode: SrtpMode) -> &'static str {

@@ -218,12 +218,14 @@ pub fn text_field(ui: &mut Ui, p: &Palette, label: &str, hint: &str, value: &mut
     ui.add(edit).labelled_by(label_id)
 }
 
-/// A password field with a show/hide button.
-pub fn password_field(ui: &mut Ui, p: &Palette, label: &str, value: &mut String, shown: &mut bool) -> Response {
+/// A password field with a show/hide button. A locked field can be shown
+/// but not changed.
+pub fn password_field(ui: &mut Ui, p: &Palette, label: &str, value: &mut String, shown: &mut bool, locked: bool) -> Response {
     let label_id = field_label(ui, p, label);
     ui.horizontal(|ui| {
         let reveal_width = 34.0 + ui.spacing().item_spacing.x;
         let edit = egui::TextEdit::singleline(value)
+            .interactive(!locked)
             .password(!*shown)
             .desired_width(ui.available_width() - reveal_width)
             .margin(egui::Margin::symmetric(10, 7));
