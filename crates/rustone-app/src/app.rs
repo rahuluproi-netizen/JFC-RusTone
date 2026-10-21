@@ -69,6 +69,12 @@ pub enum Request {
 
 pub type Requests = Arc<Mutex<Vec<Request>>>;
 
+/// New SIP credentials being fetched from a JioFiber/AirFiber router.
+struct RouterRefresh {
+    account: u32,
+    job: crate::jiofiber::Job<Result<rustone_core::jiofiber::Credentials, String>>,
+}
+
 pub struct App {
     pub settings: Settings,
     settings_path: PathBuf,
@@ -91,6 +97,12 @@ pub struct App {
     /// The latest message toast per conversation.
     message_toasts: std::collections::HashMap<String, fastframe_notifications::Handle>,
     waker: Waker,
+    /// New SIP credentials being fetched for a JioFiber/AirFiber account.
+    router_refresh: Option<RouterRefresh>,
+    /// When the last automatic refresh started (at most one a minute).
+    router_refresh_at: Option<Instant>,
+    /// Why the last refresh failed, and for which account.
+    pub router_refresh_error: Option<(u32, String)>,
     /// The missed-call count on the window's taskbar button.
     taskbar: fastframe_dock::Taskbar,
     secrets: Box<dyn SecretStore>,
@@ -180,6 +192,9 @@ impl App {
             missed_toast: None,
             message_toasts: std::collections::HashMap::new(),
             waker: waker.clone(),
+            router_refresh: None,
+            router_refresh_at: None,
+            router_refresh_error: None,
             #[allow(clippy::default_constructed_unit_structs, reason = "Taskbar is a unit struct only on some platforms")]
             taskbar: fastframe_dock::Taskbar::default(),
             secrets,
@@ -621,6 +636,91 @@ impl App {
         v
     }
 
+    /// Whether a JioFiber/AirFiber account's credentials need renewing: the
+    /// router rejects them (the active account's registration fails with
+    /// 401/403/407) or they have expired.
+    pub fn router_credentials_stale(&self, id: u32) -> bool {
+        let Some(provisioning) = self.settings.account(id).and_then(|a| a.provisioning.as_ref()) else { return false };
+        let expired = provisioning.expires_at.is_some_and(|t| t <= jiff::Timestamp::now().as_second());
+        expired || (self.settings.active_account == Some(id) && self.credentials_rejected())
+    }
+
+    /// The registrar turned down the active account's user or password.
+    fn credentials_rejected(&self) -> bool {
+        matches!(self.sip.reg, sip_engine::RegState::Failed { code: 401 | 403 | 407, .. })
+    }
+
+    pub fn router_refresh_running(&self, id: u32) -> bool {
+        self.router_refresh.as_ref().is_some_and(|r| r.account == id)
+    }
+
+    /// Asks the account's router for new credentials of the same kind; they
+    /// are saved into the account when they arrive.
+    pub fn refresh_router_credentials(&mut self, id: u32) {
+        if self.router_refresh.is_some() {
+            return;
+        }
+        let Some(provisioning) = self.settings.account(id).and_then(|a| a.provisioning.clone()) else { return };
+        let (host, mode, hostname) = (provisioning.router, provisioning.mode, crate::jiofiber::hostname());
+        log::info!("refreshing the {} SIP credentials of account {id} from {host}", mode.label());
+        self.router_refresh_error = None;
+        let job = crate::jiofiber::Job::start(&self.waker, move || crate::jiofiber::renew_credentials(&host, &hostname, mode));
+        self.router_refresh = Some(RouterRefresh { account: id, job });
+    }
+
+    /// Takes in refreshed credentials, and starts the automatic refresh of
+    /// the active account's temporary credentials when they stop working or
+    /// are about to expire.
+    fn tick_router_refresh(&mut self) {
+        if let Some(result) = self.router_refresh.as_ref().and_then(|r| r.job.poll()) {
+            let id = self.router_refresh.take().map_or(0, |r| r.account);
+            match result {
+                Ok(credentials) => self.renewed_router_credentials(id, &credentials),
+                Err(e) => {
+                    log::warn!("cannot refresh the SIP credentials of account {id}: {e}");
+                    self.notify(format!("Couldn't refresh the SIP credentials: {e}"));
+                    self.router_refresh_error = Some((id, e));
+                }
+            }
+        }
+        let Some(account) = self.settings.active() else { return };
+        let Some(provisioning) = &account.provisioning else { return };
+        if provisioning.mode != rustone_core::jiofiber::Mode::Temporary || !provisioning.auto_refresh || self.router_refresh.is_some() {
+            return;
+        }
+        let expiring = provisioning.expires_at.is_some_and(|t| t - 60 <= jiff::Timestamp::now().as_second());
+        if !(expiring || self.credentials_rejected()) || self.router_refresh_at.is_some_and(|t| t.elapsed() < Duration::from_secs(60)) {
+            return;
+        }
+        self.router_refresh_at = Some(Instant::now());
+        self.refresh_router_credentials(account.id);
+    }
+
+    /// Saves new router credentials into account `id` (and into its open
+    /// editor); registration then retries with them.
+    fn renewed_router_credentials(&mut self, id: u32, credentials: &rustone_core::jiofiber::Credentials) {
+        let Some(mut account) = self.settings.account(id).cloned() else { return };
+        let Some(router) = account.provisioning.as_ref().map(|p| p.router.clone()) else { return };
+        rustone_core::jiofiber::apply_credentials(&mut account, credentials, &router);
+        let expires_at = credentials.validity.map(|s| jiff::Timestamp::now().as_second() + i64::try_from(s).unwrap_or(i64::MAX / 2));
+        if let Some(provisioning) = &mut account.provisioning {
+            provisioning.expires_at = expires_at;
+        }
+        if let Some(draft) = &mut self.ui.account_draft
+            && draft.account.id == id
+        {
+            let d = &mut draft.account;
+            (d.server, d.proxy, d.domain, d.username, d.auth_id, d.password, d.transport) =
+                (account.server.clone(), account.proxy.clone(), account.domain.clone(), account.username.clone(), account.auth_id.clone(), account.password.clone(), account.transport);
+            if let Some(p) = &mut d.provisioning {
+                p.expires_at = expires_at;
+            }
+        }
+        self.save_account(account);
+        log::info!("saved new SIP credentials for account {id}");
+        self.notify("New SIP credentials from the router");
+    }
+
     /// Wakes the shell, for work finishing on other threads.
     pub fn waker(&self) -> &Waker {
         &self.waker
@@ -727,6 +827,7 @@ impl App {
             self.notify(message);
         }
         let polled = self.sip.poll(&self.settings);
+        self.tick_router_refresh();
         if !polled.ended.is_empty() {
             let own_hosts = self.own_hosts();
             for call in &polled.ended {

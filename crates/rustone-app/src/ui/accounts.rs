@@ -145,12 +145,22 @@ pub fn editor(ui: &mut Ui, app: &mut App, p: &Palette) {
             ui.heading(if draft.account.id == 0 { "New account" } else { "Edit account" });
         });
         ui.add_space(8.0);
+        // A saved JioFiber/AirFiber account: whether its credentials need
+        // renewing, and how that's going.
+        let id = draft.account.id;
+        let refresh = (id != 0 && draft.account.provisioning.is_some()).then(|| Refresh {
+            stale: app.router_credentials_stale(id),
+            running: app.router_refresh_running(id),
+            error: app.router_refresh_error.as_ref().filter(|(account, _)| *account == id).map(|(_, e)| e.clone()),
+        });
         let a = &mut draft.account;
         // Set up from a JioFiber/AirFiber router: the router decides the
         // server, user, password and transport.
         let locked = a.provisioning.is_some();
         if let Some(provisioning) = &mut a.provisioning {
-            router_card(ui, p, provisioning);
+            if router_card(ui, p, provisioning, refresh.as_ref()) {
+                app.refresh_router_credentials(id);
+            }
             ui.add_space(12.0);
         }
 
@@ -263,9 +273,18 @@ fn lockable(ui: &mut Ui, locked: bool, add: impl FnOnce(&mut Ui)) {
     }
 }
 
-/// Where a router-made account's credentials come from, and whether they
-/// are renewed by themselves.
-fn router_card(ui: &mut Ui, p: &Palette, provisioning: &mut Provisioning) {
+/// A saved router-made account's credentials, for the refresh button.
+struct Refresh {
+    /// Rejected by the registrar, or expired.
+    stale: bool,
+    running: bool,
+    error: Option<String>,
+}
+
+/// Where a router-made account's credentials come from, whether they are
+/// renewed by themselves, and (when they no longer work) a button to renew
+/// them. Returns whether that button was clicked.
+fn router_card(ui: &mut Ui, p: &Palette, provisioning: &mut Provisioning, refresh: Option<&Refresh>) -> bool {
     section_title(ui, p, "JioFiber/AirFiber");
     card(ui, p, |ui| {
         let kind = match provisioning.mode {
@@ -290,7 +309,25 @@ fn router_card(ui: &mut Ui, p: &Palette, provisioning: &mut Provisioning) {
                 widgets::toggle(ui, p, &mut provisioning.auto_refresh, "Refresh SIP credentials automatically");
             });
         }
-    });
+        let mut clicked = false;
+        if let Some(refresh) = refresh {
+            if refresh.running {
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(egui::RichText::new("Getting new SIP credentials from the router…").size(13.0).color(p.secondary));
+                });
+            } else if refresh.stale {
+                ui.add_space(6.0);
+                ui.label(egui::RichText::new("The router no longer accepts these credentials (incorrect username or password), or they have expired.").size(13.0).color(p.danger));
+                clicked = widgets::primary_button(ui, p, "Refresh SIP credentials", p.accent).clicked();
+            }
+            if let Some(error) = &refresh.error {
+                ui.label(egui::RichText::new(error).size(12.0).color(p.danger));
+            }
+        }
+        clicked
+    })
 }
 
 fn srtp_label(mode: SrtpMode) -> &'static str {

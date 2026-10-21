@@ -118,6 +118,18 @@ pub fn request_credentials(host: &str, hostname: &str, mode: Mode) -> Result<Cre
     jiofiber::parse_credentials(&response.body).map(CredentialsAnswer::Credentials)
 }
 
+/// New credentials of the kind an account already has (no OTP: a device
+/// the router no longer knows has to be connected again).
+pub fn renew_credentials(host: &str, hostname: &str, mode: Mode) -> Result<Credentials, String> {
+    match request_credentials(host, hostname, mode)? {
+        CredentialsAnswer::Credentials(credentials) => Ok(credentials),
+        CredentialsAnswer::Refused(status) if mode == Mode::Permanent => {
+            Err(format!("the router no longer has this device registered ({status}); use Connect JioFiber/AirFiber again"))
+        }
+        CredentialsAnswer::Refused(status) => Err(format!("the router refused new credentials ({status})")),
+    }
+}
+
 /// An OTP on its way: where to, and the router's session for checking it.
 #[derive(Debug, Clone)]
 pub struct OtpSession {
