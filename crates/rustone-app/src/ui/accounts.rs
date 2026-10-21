@@ -65,7 +65,8 @@ pub fn list(ui: &mut Ui, app: &mut App, p: &Palette) {
             app.ui.account_draft = Some(Draft::default());
         }
         ui.add_space(2.0);
-        if ui.add(egui::Button::new(egui::RichText::new("Connect JioFiber/AirFiber").font(Weight::Medium.font_id(14.0)))).clicked() {
+        let connect = egui::Button::image_and_text(Icon::Router.image(p.text, 16.0), egui::RichText::new("Connect JioFiber/AirFiber").font(Weight::Medium.font_id(14.0)));
+        if ui.add(connect).clicked() {
             app.ui.jiofiber = Some(super::jiofiber::Connect::start(app));
         }
     });

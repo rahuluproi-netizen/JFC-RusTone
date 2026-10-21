@@ -44,6 +44,7 @@ fastframe_icons::icons! {
         VideoOff => "video-off",
         Record => "circle-dot",
         Voicemail => "voicemail",
+        Router => "router",
         Maximize => lucide "maximize-2",
         Minimize => lucide "minimize-2",
         More => lucide "ellipsis",
@@ -163,5 +164,25 @@ mod tests {
         let dot = (6 * 32 + 25) * 4;
         assert!(missed[dot] > 0xc0 && missed[dot + 1] < 0x80, "red dot top right");
         assert!(logo_png(64).starts_with(&[0x89, b'P', b'N', b'G']), "a PNG");
+    }
+
+    /// Every icon file is an SVG that draws something.
+    #[test]
+    fn icon_files_render() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/icons");
+        let mut count = 0;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_none_or(|e| e != "svg") {
+                continue;
+            }
+            let tree = resvg::usvg::Tree::from_data(&std::fs::read(&path).unwrap(), &resvg::usvg::Options::default())
+                .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            let mut pixmap = resvg::tiny_skia::Pixmap::new(24, 24).unwrap();
+            resvg::render(&tree, resvg::tiny_skia::Transform::identity(), &mut pixmap.as_mut());
+            assert!(pixmap.pixels().iter().any(|p| p.alpha() > 0), "{} draws nothing", path.display());
+            count += 1;
+        }
+        assert!(count > 20, "found the icons");
     }
 }
