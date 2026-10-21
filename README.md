@@ -4,35 +4,77 @@
 
 <img src="packaging/icons/256x256.png" alt="RusTone" width="112">
 
-# RusTone
+# JFC-RusTone
 
-**A fast, modern SIP softphone for Windows, Linux and macOS, on x64 and ARM.**
+**RusTone for JioFiber and AirFiber: a fast, modern SIP softphone that sets itself up from your router.**
 
-Voice and video calls, messaging, presence and contacts over any standard SIP service,
-in a native app written in Rust on top of the proven pjproject SIP stack.
+A fork of [RusTone](https://github.com/itsyourap/RusTone) that asks your JioFiber/AirFiber router for
+SIP credentials and configures the account for you, so your home landline number rings on your
+computer, on Windows, Linux and macOS (x64 and ARM).
 
-[![CI](https://github.com/itsyourap/RusTone/actions/workflows/ci.yml/badge.svg)](https://github.com/itsyourap/RusTone/actions/workflows/ci.yml)
+[![CI](https://github.com/JFC-Group/JFC-RusTone/actions/workflows/ci.yml/badge.svg?branch=jfc)](https://github.com/JFC-Group/JFC-RusTone/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/JFC-Group/JFC-RusTone)](https://github.com/JFC-Group/JFC-RusTone/releases/latest)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS-555)
 ![Architectures](https://img.shields.io/badge/arch-x64%20%7C%20ARM64-555)
 
-[Download](#quickstart) · [Features](#features) · [How it works](#how-it-works) · [Build from source](#building-from-source)
+[Download](#quickstart) · [JioFiber/AirFiber](#jiofiberairfiber) · [Features](#features) · [How it works](#how-it-works) · [Build from source](#building-from-source)
 
 </div>
 <!-- markdownlint-enable MD033 -->
 
 ---
 
-## What is RusTone?
+## What is JFC-RusTone?
 
-RusTone is a desktop softphone: it turns your computer into a phone for a SIP account from a
-PBX (Asterisk, FreeSWITCH, 3CX, …) or a VoIP provider. It registers
-your account, places and receives voice and video calls, sends and receives text messages, and
-shows who in your contacts is available.
+JFC-RusTone is [RusTone](https://github.com/itsyourap/RusTone), a desktop SIP softphone, made to
+work with the voice line of a **JioFiber or AirFiber** router. On top of everything RusTone does,
+it:
+
+- **sets itself up from the router**: one button finds your router, asks it for SIP credentials
+  for this computer and fills in the account (see [JioFiber/AirFiber](#jiofiberairfiber));
+- **speaks the router's dialect**: it's built against
+  [JFC-pjproject](https://github.com/JFC-Group/JFC-pjproject/tree/jfc-rustone-2.17), RusTone's
+  pjproject with the patch the router needs (a `+sip.instance` identifying this device in every
+  SIP `Contact` header);
+- **starts with the line's settings**: AMR-WB and AMR as the audio codecs, and presence, text
+  messages and call transfer off, as the line doesn't offer them. You can change all of these in
+  Settings.
+
+Everything else is RusTone: a softphone that turns your computer into a phone for a SIP account,
+places and receives voice and video calls, and keeps your contacts and call history. It works with
+any other SIP account too (a PBX such as Asterisk, FreeSWITCH or 3CX, or a VoIP provider).
 
 It is built to stay out of the way. RusTone lives in the system tray, rings in a compact window
 when a call comes in, and keeps working with its window closed. Everything is on one small screen: the dialer, your call history, contacts and
 conversations.
+
+## JioFiber/AirFiber
+
+JioFiber and AirFiber routers with a voice line hand out SIP credentials to devices on their
+network, the way the router's own phone apps get them. JFC-RusTone does this for your computer.
+
+1. Connect the computer to the router's network (Wi-Fi or Ethernet).
+2. In **Settings → General → Accounts**, click **Connect JioFiber/AirFiber**. RusTone looks for the
+   router (`jiofiber.local.html`, your network's gateway, then `192.168.29.1` and `192.168.31.1`)
+   and asks for its address if none of them answers.
+3. It shows your line: the phone number, the router, its serial number and the line's services.
+   Choose how to register this computer:
+   - **Register this device permanently**: the router sends an OTP to the line's registered
+     mobile number; enter it and the computer is registered for good.
+   - **Register this device temporarily**: no OTP; the credentials expire after a while and are
+     renewed.
+4. The account editor opens with the account filled in: the SIP server, the router as the TLS
+   proxy, your number, the password and the login. Those fields stay locked, because the router
+   decides them; give the account a name and anything else you like, then **Save**.
+
+When the credentials stop working (the router answers "incorrect username or password") or
+expire, the account's editor shows **Refresh SIP credentials**, which asks the router for new ones.
+Accounts with temporary credentials can also **refresh SIP credentials automatically**, which is on
+by default.
+
+The router identifies the computer by its hostname, so keep the computer's name the same once it's
+registered.
 
 ## Features
 
@@ -87,7 +129,7 @@ conversations.
 ## Quickstart
 
 Download the installer for your system from the
-[latest release](https://github.com/itsyourap/RusTone/releases/latest):
+[latest release](https://github.com/JFC-Group/JFC-RusTone/releases/latest):
 
 | System | Download | Install |
 | --- | --- | --- |
@@ -102,8 +144,9 @@ Every system is built for both 64-bit Intel/AMD (x64) and 64-bit ARM.
 Then:
 
 1. Start **RusTone**. It opens on the dialer and adds an icon to the tray (menu bar on macOS).
-2. Open **Settings** (the gear in the header) and add your SIP account under **General → Accounts**:
-   server, user name, password and, if your provider needs them, the proxy, domain and transport.
+2. Open **Settings** (the gear in the header) and, under **General → Accounts**, click
+   **Connect JioFiber/AirFiber** and follow the steps above. (**Add account** sets up any other
+   SIP account by hand.)
 3. When the status turns green (**Registered**), type a number and press the call button.
 
 > [!NOTE]
@@ -130,9 +173,14 @@ Then:
 ```
 
 - **pjproject does the telephony.** RusTone links [pjproject](https://github.com/pjsip/pjproject)'s
-  `pjsua` library statically, from [a fork](https://github.com/itsyourap/pjproject/tree/rustone-2.17)
-  of release 2.17 with one fix for media offers in early dialogs. The `pjsua-sys` crate holds
-  the generated bindings for each platform and a few small C helpers.
+  `pjsua` library statically. JFC-RusTone uses
+  [JFC-pjproject's `jfc-rustone-2.17`](https://github.com/JFC-Group/JFC-pjproject/tree/jfc-rustone-2.17):
+  release 2.17 with RusTone's fix for media offers in early dialogs, plus the router's
+  `+sip.instance` patch. The `pjsua-sys` crate holds the generated bindings for each platform and
+  a few small C helpers.
+- **The router hands out the credentials.** `rustone-core`'s `jiofiber` module knows the router's
+  requests and answers (the device identity, the credentials request, the configuration XML), and
+  the app's `jiofiber` module talks to the router over its local HTTPS service.
 - **One thread owns the SIP stack.** `sip-engine` runs pjsua on a dedicated thread. The rest of
   the app sends it commands and receives events, so the interface never waits on the network
   and calls keep working while no window is open.
@@ -162,7 +210,8 @@ Then:
 ## Building from source
 
 RusTone is a Cargo workspace. Building it takes two steps: build pjproject (with its codec and
-TLS libraries), then point Cargo at it. The [CI workflow](.github/workflows/platform.yml) does
+TLS libraries), then point Cargo at it. For JFC-RusTone, use JFC-pjproject's `jfc-rustone-2.17`
+branch; plain pjproject builds a RusTone that the router won't accept. The [CI workflow](.github/workflows/platform.yml) does
 exactly this for Windows, Linux and macOS on both x64 and ARM64, and is the reference recipe.
 The steps below are the same on either architecture.
 
@@ -171,13 +220,13 @@ You need [Rust](https://rustup.rs) 1.98 or newer (stable), Git, and the platform
 ### Linux (Ubuntu 24.04 / Debian 13, x64 or ARM64)
 
 ```sh
-git clone https://github.com/itsyourap/RusTone && cd RusTone
+git clone https://github.com/JFC-Group/JFC-RusTone && cd JFC-RusTone
 
 # Build tools and libraries (OpenSSL, SDL2, OpenH264, AMR, ALSA, V4L2, GTK, …)
 bash .github/scripts/linux-deps.sh
 
-# pjproject from the fork, installed into ../pjproject-install
-git clone --branch rustone-2.17 https://github.com/itsyourap/pjproject ../pjproject
+# JFC-pjproject, installed into ../pjproject-install
+git clone --branch jfc-rustone-2.17 https://github.com/JFC-Group/JFC-pjproject ../pjproject
 bash .github/scripts/build-pjproject.sh ../pjproject ../pjproject-install crates/pjsua-sys/config_site.h
 
 export PJPROJECT_DIR=$PWD/../pjproject-install
@@ -189,10 +238,10 @@ cargo run --release
 Install the Xcode command line tools and [Homebrew](https://brew.sh), then:
 
 ```sh
-git clone https://github.com/itsyourap/RusTone && cd RusTone
+git clone https://github.com/JFC-Group/JFC-RusTone && cd JFC-RusTone
 bash .github/scripts/macos-deps.sh
 
-git clone --branch rustone-2.17 https://github.com/itsyourap/pjproject ../pjproject
+git clone --branch jfc-rustone-2.17 https://github.com/JFC-Group/JFC-pjproject ../pjproject
 bash .github/scripts/build-pjproject.sh ../pjproject ../pjproject-install crates/pjsua-sys/config_site.h
 
 export PJPROJECT_DIR=$PWD/../pjproject-install
@@ -209,8 +258,8 @@ libraries (built with MSYS2: GCC on x64, clang on ARM64). The `deps` job in
 architecture. With those in a folder laid out as `include/`, `lib/` and `bin/`:
 
 ```powershell
-git clone https://github.com/itsyourap/RusTone; cd RusTone
-git clone --branch rustone-2.17 https://github.com/itsyourap/pjproject ..\pjproject
+git clone https://github.com/JFC-Group/JFC-RusTone; cd JFC-RusTone
+git clone --branch jfc-rustone-2.17 https://github.com/JFC-Group/JFC-pjproject ..\pjproject
 Copy-Item crates\pjsua-sys\config_site.h ..\pjproject\pjlib\include\pj\config_site.h
 ```
 
@@ -241,10 +290,15 @@ ignored by default and run with `cargo test -- --ignored`.
 ### Installers
 
 Installers are made with [cargo-packager](https://github.com/crabnebula-dev/cargo-packager); see
-[packaging/README.md](packaging/README.md). Pushing a version tag (`v0.2.0`) builds every
-platform's installers in CI and drafts a GitHub Release with them.
+[packaging/README.md](packaging/README.md). Pushing a `jfc-v` version tag (`jfc-v1.2.0`, matching
+the version in `Cargo.toml`) builds every platform's installers in CI and publishes a GitHub
+Release with them.
 
 ## Acknowledgements
+
+JFC-RusTone is a fork of [RusTone](https://github.com/itsyourap/RusTone). Its router support
+comes from the [JFC SIP Configuration Tool](https://github.com/JFC-Group/JFC-SIP-Configuration-Tool),
+which first worked out how to get SIP credentials from JioFiber/AirFiber routers.
 
 RusTone's design is inspired by [MicroSIP](https://www.microsip.org), the lightweight Windows
 softphone, whose focus on a small, fast, no-nonsense phone it follows.
@@ -284,7 +338,11 @@ RusTone stands on these projects:
 
 ## License
 
-RusTone is free software, released under the [GNU General Public License v3.0](LICENSE).
+JFC-RusTone, like RusTone, is free software, released under the
+[GNU General Public License v3.0](LICENSE).
 It statically links pjproject, which is licensed under the GPL. The codecs it includes are
 covered by their own licenses, and H.264 and AMR may be subject to patents in some countries;
 check what applies to you before distributing builds.
+
+JFC-RusTone is an independent community project. It isn't made, endorsed or supported by Reliance
+Jio; JioFiber and AirFiber are its trademarks, used here only to say which routers it works with.
