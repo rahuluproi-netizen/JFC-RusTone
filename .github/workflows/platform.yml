@@ -383,6 +383,13 @@ jobs:
           exit 1
       - name: Clippy
         run: cargo clippy --all-targets --locked -- -D warnings
+      # cargo >=1.100 runs each unit's test binaries from its own
+      # build/<pkg>/<hash>/out/ directory, so they no longer sit next to the
+      # pjproject runtime DLLs that pjsua-sys's build script drops in
+      # target/<profile>/; PATH is what makes the loader find them.
+      - if: runner.os == 'Windows'
+        run: |
+          "$PWD\target\debug" >> $env:GITHUB_PATH
       - name: Test
         run: cargo test --workspace --locked
 

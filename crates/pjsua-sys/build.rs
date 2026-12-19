@@ -127,19 +127,23 @@ mod windows {
     }
 
     /// Copies the runtime DLLs next to the binaries Cargo builds
-    /// (target/<profile>/ and target/<profile>/deps/ for tests), so the exe
+    /// (target/<profile>/, target/<profile>/deps/, and the unit's own
+    /// OUT_DIR, from which cargo >=1.100 runs test binaries), so the exe
     /// starts without PATH changes.
     fn copy_runtime_dlls(deps_dir: &Path) {
-        // OUT_DIR is target/<profile>/build/pjsua-sys-<hash>/out.
+        // OUT_DIR is target/<profile>/build/<pkg>[ -<hash>]/out: the profile
+        // directory is the ancestor above `build` (cargo 1.100 nests the
+        // package one level deeper than the old build/<pkg>-<hash>/out).
         let out = PathBuf::from(env::var("OUT_DIR").unwrap());
-        let Some(profile_dir) = out.ancestors().nth(3) else { return };
+        let Some(build_dir) = out.ancestors().find(|p| p.ends_with("build")) else { return };
+        let Some(profile_dir) = build_dir.parent() else { return };
         for name in &runtime_dlls() {
             let Some(src) = ["bin", "lib"].iter().map(|d| deps_dir.join(d).join(name)).find(|p| p.is_file()) else {
                 println!("cargo:warning={name} not found in {}\\{{bin,lib}}", deps_dir.display());
                 continue;
             };
             println!("cargo:rerun-if-changed={}", src.display());
-            for dir in [profile_dir.to_path_buf(), profile_dir.join("deps")] {
+            for dir in [out.clone(), profile_dir.to_path_buf(), profile_dir.join("deps")] {
                 let dst = dir.join(name);
                 let same = std::fs::metadata(&dst)
                     .ok()
