@@ -85,12 +85,13 @@ pub fn draw(ui: &mut Ui, app: &mut App) {
 
     egui::Panel::bottom("nav")
         .exact_size(NAV_HEIGHT)
-        .frame(egui::Frame::new().fill(p.panel).stroke(egui::Stroke::new(1.0, p.outline)))
+        .frame(egui::Frame::new().fill(p.window))
         .show(ui, |ui| nav(ui, app, &p));
 
     egui::CentralPanel::default()
         .frame(egui::Frame::new().fill(p.window).inner_margin(egui::Margin::symmetric(16, 8)))
         .show(ui, |ui| {
+            aurora(ui, &p);
             // A page whose feature was turned off isn't shown.
             if matches!(app.ui.page, Page::Messages) && !app.settings.features.messages {
                 app.ui.page = Page::Dialer;
@@ -112,7 +113,12 @@ pub fn draw(ui: &mut Ui, app: &mut App) {
                         dialer::VoicemailChip { waiting: mwi.waiting, new: mwi.new }
                     });
                     let chips = shortcut_chips(app);
-                    let extras = dialer::Extras { voicemail, shortcuts: &chips };
+                    // The connection card: the active account and how it's doing.
+                    let hero = app.settings.active().cloned().map(|a| {
+                        let status = app.status();
+                        dialer::Hero { title: a.title().to_owned(), status: status.label().to_owned(), online: status.is_online() }
+                    });
+                    let extras = dialer::Extras { voicemail, hero, shortcuts: &chips };
                     match dialer::show(ui, &p, &mut app.ui.dialer, can_call, app.settings.features.video, extras) {
                         Some(dialer::Action::Shortcut(i)) => run_shortcut(app, i),
                         Some(dialer::Action::Voicemail) => {
@@ -434,6 +440,25 @@ fn status_hover(status: &Status, account: Option<&Account>) -> String {
     lines.join("\n")
 }
 
+/// The ambient aurora: two soft colour bleeds behind the page's content,
+/// concentric circles standing in for a blur.
+fn aurora(ui: &Ui, p: &Palette) {
+    let rect = ui.max_rect();
+    let blobs = [
+        (egui::pos2(rect.left() + 30.0, rect.top() + 40.0), p.accent, 190.0),
+        (egui::pos2(rect.right() - 10.0, rect.bottom() - 40.0), if p.dark { p.success } else { p.accent }, 230.0),
+    ];
+    let strength = if p.dark { 0.022 } else { 0.012 };
+    for (center, color, radius) in blobs {
+        for i in 0..8 {
+            let t = i as f32 / 8.0;
+            ui.painter().circle_filled(center, radius * (1.0 - 0.85 * t), color.gamma_multiply(strength * (1.0 - t)));
+        }
+    }
+}
+
+/// The floating pill dock at the bottom: one pill holding the pages, with
+/// an accent pill behind the selected page's icon.
 fn nav(ui: &mut Ui, app: &mut App, p: &Palette) {
     const TABS: [(Page, Icon, &str); 4] = [
         (Page::Dialer, Icon::Dialpad, "Dialer"),
@@ -441,12 +466,26 @@ fn nav(ui: &mut Ui, app: &mut App, p: &Palette) {
         (Page::Contacts, Icon::Users, "Contacts"),
         (Page::Messages, Icon::Message, "Messages"),
     ];
+    const TAB_WIDTH: f32 = 74.0;
+    const PILL_HEIGHT: f32 = 54.0;
     let messages = app.settings.features.messages;
     let tabs: Vec<_> = TABS.into_iter().filter(|(page, _, _)| messages || *page != Page::Messages).collect();
     let full = ui.max_rect();
-    let width = full.width() / tabs.len() as f32;
+    // The dock floats: centred, with a margin from the window's edges.
+    let pill_width = tabs.len() as f32 * TAB_WIDTH + 20.0;
+    let pill = egui::Rect::from_min_size(
+        egui::pos2(full.center().x - pill_width / 2.0, full.bottom() - PILL_HEIGHT - 6.0),
+        vec2(pill_width, PILL_HEIGHT),
+    );
+    ui.painter().rect(
+        pill,
+        egui::CornerRadius::same(27),
+        p.panel,
+        egui::Stroke::new(1.0, p.outline),
+        egui::StrokeKind::Outside,
+    );
     for (i, (page, icon, label)) in tabs.into_iter().enumerate() {
-        let rect = egui::Rect::from_min_size(egui::pos2(full.left() + width * i as f32, full.top()), vec2(width, full.height()));
+        let rect = egui::Rect::from_min_size(egui::pos2(pill.left() + 10.0 + TAB_WIDTH * i as f32, pill.top()), vec2(TAB_WIDTH, PILL_HEIGHT));
         let response = ui.interact(rect, ui.id().with(label), Sense::click());
         response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, app.ui.page == page, label));
         if response.clicked() {
@@ -457,11 +496,11 @@ fn nav(ui: &mut Ui, app: &mut App, p: &Palette) {
         let tint = if selected { p.accent } else { widgets::lerp_color(p.dim, p.text, hovered) };
 
         // A pill behind the selected tab's icon.
-        let icon_center = egui::pos2(rect.center().x, rect.top() + 22.0);
+        let icon_center = egui::pos2(rect.center().x, rect.top() + 18.0);
         let pill_t = ui.ctx().animate_bool_with_time(response.id.with("pill"), selected, 0.15);
         if pill_t > 0.0 {
-            let pill = egui::Rect::from_center_size(icon_center, vec2(52.0 * (0.6 + 0.4 * pill_t), 28.0));
-            ui.painter().rect_filled(pill, egui::CornerRadius::same(14), p.accent.gamma_multiply(0.16 * pill_t));
+            let pill = egui::Rect::from_center_size(icon_center, vec2(56.0 * (0.6 + 0.4 * pill_t), 26.0));
+            ui.painter().rect_filled(pill, egui::CornerRadius::same(13), p.accent.gamma_multiply(0.16 * pill_t));
         }
         Icon::image(icon, tint, 20.0).paint_at(ui, egui::Rect::from_center_size(icon_center, Vec2::splat(20.0)));
         let (count, fill) = match page {
@@ -473,10 +512,10 @@ fn nav(ui: &mut Ui, app: &mut App, p: &Palette) {
             count_badge(ui, p, icon_center + vec2(12.0, -9.0), count, fill);
         }
         ui.painter().text(
-            egui::pos2(rect.center().x, rect.top() + 46.0),
+            egui::pos2(rect.center().x, rect.top() + 41.0),
             egui::Align2::CENTER_CENTER,
             label,
-            Weight::Medium.font_id(11.0),
+            Weight::Medium.font_id(10.5),
             tint,
         );
     }

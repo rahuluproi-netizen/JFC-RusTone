@@ -6,7 +6,7 @@ use fastframe_fonts::Weight;
 
 use super::widgets;
 use crate::icons::Icon;
-use crate::theme::Palette;
+use crate::theme::{CARD_RADIUS, Palette};
 
 const KEYS: [(&str, &str); 12] = [
     ("1", ""),
@@ -60,10 +60,20 @@ pub struct ShortcutChip {
     pub toggled: bool,
 }
 
+/// The connection card's contents: the account and its registration state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hero {
+    pub title: String,
+    pub status: String,
+    pub online: bool,
+}
+
 /// What the dialer shows besides the keypad.
 #[derive(Debug, Clone, Default)]
 pub struct Extras<'a> {
     pub voicemail: Option<VoicemailChip>,
+    /// The connection card above the number, when an account exists.
+    pub hero: Option<Hero>,
     pub shortcuts: &'a [ShortcutChip],
 }
 
@@ -80,18 +90,24 @@ pub struct VoicemailChip {
     pub new: Option<u32>,
 }
 
-/// The voicemail chip in the top-left corner, painted so it takes no
-/// layout space. Returns true when clicked.
-fn voicemail_chip(ui: &mut Ui, p: &Palette, vm: VoicemailChip, enabled: bool) -> bool {
+/// The voicemail chip's text and colours.
+fn vm_look(vm: VoicemailChip, p: &Palette) -> (String, egui::Color32, egui::Color32) {
     let text = match (vm.waiting, vm.new) {
         (true, Some(n)) if n > 0 => format!("{n} new"),
         (true, _) => "New messages".to_owned(),
         (false, _) => "Voicemail".to_owned(),
     };
     let (fill, ink) = if vm.waiting { (p.accent, p.on_accent) } else { (p.surface, p.secondary) };
+    (text, fill, ink)
+}
+
+/// The voicemail chip at `origin`, painted so it takes no layout space.
+/// Returns true when clicked.
+fn voicemail_chip(ui: &mut Ui, p: &Palette, vm: VoicemailChip, enabled: bool, origin: egui::Pos2) -> bool {
+    let (text, fill, ink) = vm_look(vm, p);
     let galley = ui.painter().layout_no_wrap(text.clone(), egui::FontId::proportional(12.5), ink);
     let size = egui::vec2(galley.size().x + 38.0, 26.0);
-    let rect = egui::Rect::from_min_size(ui.max_rect().left_top() + egui::vec2(12.0, 8.0), size);
+    let rect = egui::Rect::from_min_size(origin, size);
     let response = ui.interact(rect, ui.id().with("voicemail-chip"), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, format!("Voicemail: {text}")));
     let fill = if response.hovered() && enabled { fill.gamma_multiply(0.85) } else { fill };
@@ -99,6 +115,50 @@ fn voicemail_chip(ui: &mut Ui, p: &Palette, vm: VoicemailChip, enabled: bool) ->
     Icon::Voicemail.image(ink, 16.0).paint_at(ui, egui::Rect::from_center_size(rect.left_center() + egui::vec2(18.0, 0.0), egui::Vec2::splat(16.0)));
     ui.painter().galley(egui::pos2(rect.left() + 30.0, rect.center().y - galley.size().y / 2.0), galley, ink);
     response.on_hover_text("Call your voicemail").clicked()
+}
+
+/// The connection card above the number: the account, its registration
+/// state and the voicemail chip. Returns true when voicemail was clicked.
+fn hero_card(ui: &mut Ui, p: &Palette, hero: &Hero, vm: Option<VoicemailChip>, enabled: bool) -> bool {
+    let width = ui.available_width().min(360.0);
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 62.0), egui::Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, format!("{}, {}", hero.title, hero.status)));
+    if !ui.is_rect_visible(rect) {
+        return false;
+    }
+    // The voicemail chip sits at the card's right edge.
+    let vm = vm.map(|vm| {
+        let (text, _, ink) = vm_look(vm, p);
+        let galley = ui.painter().layout_no_wrap(text, egui::FontId::proportional(12.5), ink);
+        let size = egui::vec2(galley.size().x + 38.0, 26.0);
+        (vm, egui::pos2(rect.right() - size.x - 10.0, rect.center().y - size.y / 2.0))
+    });
+    let right = vm.map_or(rect.right() - 10.0, |(_, origin)| origin.x - 8.0);
+
+    let painter = ui.painter().clone();
+    painter.rect(rect, egui::CornerRadius::same(CARD_RADIUS), p.panel, egui::Stroke::new(1.0, p.outline), egui::StrokeKind::Inside);
+    // The account's tile.
+    let tile = egui::Rect::from_min_size(rect.min + egui::vec2(13.0, 13.0), Vec2::splat(36.0));
+    painter.rect_filled(tile, egui::CornerRadius::same(10), p.accent.gamma_multiply(0.16));
+    Icon::Router.image(p.accent, 18.0).paint_at(ui, egui::Rect::from_center_size(tile.center(), Vec2::splat(18.0)));
+    let text_left = tile.right() + 11.0;
+    let title = widgets::elided(ui, hero.title.clone(), Weight::SemiBold.font_id(13.5), p.text, (right - text_left).max(40.0));
+    painter.galley(egui::pos2(text_left, rect.top() + 12.0), title, p.text);
+    let dot = if hero.online { p.success } else { p.dim };
+    painter.circle_filled(egui::pos2(text_left + 3.5, rect.top() + 42.0), 3.5, dot);
+    painter.text(
+        egui::pos2(text_left + 12.0, rect.top() + 35.0),
+        egui::Align2::LEFT_TOP,
+        hero.status.clone(),
+        Weight::Medium.font_id(11.5),
+        p.secondary,
+    );
+    if let Some((vm, origin)) = vm
+        && voicemail_chip(ui, p, vm, enabled, origin)
+    {
+        return true;
+    }
+    false
 }
 
 /// Characters a dial string may contain (digits, DTMF symbols, a leading +),
@@ -109,8 +169,13 @@ fn allowed(c: char) -> bool {
 
 pub fn show(ui: &mut Ui, p: &Palette, state: &mut DialerState, registered: bool, video: bool, extras: Extras<'_>) -> Option<Action> {
     let mut action = None;
-    if let Some(vm) = extras.voicemail
-        && voicemail_chip(ui, p, vm, registered)
+    let vm = extras.voicemail;
+    let chip_origin = ui.max_rect().left_top() + egui::vec2(12.0, 8.0);
+    // With a card, the chip lives inside it; otherwise it floats over the
+    // top-left corner as before.
+    if extras.hero.is_none()
+        && let Some(vm) = vm
+        && voicemail_chip(ui, p, vm, registered, chip_origin)
     {
         action = Some(Action::Voicemail);
     }
@@ -119,9 +184,15 @@ pub fn show(ui: &mut Ui, p: &Palette, state: &mut DialerState, registered: bool,
         let keypad_height = 4.0 * KEY_SIZE + 3.0 * KEY_GAP;
         let shortcut_rows = extras.shortcuts.len().div_ceil(SHORTCUT_COLUMNS) as f32;
         let shortcuts_height = if shortcut_rows > 0.0 { 20.0 + shortcut_rows * (SHORTCUT_HEIGHT + SHORTCUT_GAP) } else { 0.0 };
-        let content_height = 64.0 + 24.0 + keypad_height + 28.0 + KEY_SIZE + shortcuts_height;
+        let hero_height = if extras.hero.is_some() { 62.0 + 24.0 } else { 0.0 };
+        let content_height = hero_height + 64.0 + 24.0 + keypad_height + 28.0 + KEY_SIZE + shortcuts_height;
         ui.add_space(((ui.available_height() - content_height) / 2.0).max(8.0));
 
+        if let Some(hero) = extras.hero.as_ref()
+            && hero_card(ui, p, hero, vm, registered)
+        {
+            action = Some(Action::Voicemail);
+        }
         if number_field(ui, p, state) && registered && !state.number.is_empty() {
             action = Some(Action::Call(state.number.clone()));
         }
@@ -409,7 +480,7 @@ mod tests {
             ShortcutChip { label: "Sales".into(), presence: Some(sip_engine::PresenceState::Ringing), toggled: false },
         ];
         let mut harness = crate::ui::test_support::harness([475.0, 900.0], None::<usize>, move |ui, pressed| {
-            if let Some(Action::Shortcut(i)) = show(ui, &Palette::dark(), &mut DialerState::default(), true, true, Extras { voicemail: None, shortcuts: &chips }) {
+            if let Some(Action::Shortcut(i)) = show(ui, &Palette::dark(), &mut DialerState::default(), true, true, Extras { voicemail: None, hero: None, shortcuts: &chips }) {
                 *pressed = Some(i);
             }
         });
@@ -423,7 +494,7 @@ mod tests {
         use egui_kittest::kittest::Queryable;
         let mut harness = crate::ui::test_support::harness([475.0, 760.0], false, |ui, clicked| {
             let vm = VoicemailChip { waiting: true, new: Some(3) };
-            if show(ui, &Palette::dark(), &mut DialerState::default(), true, true, Extras { voicemail: Some(vm), shortcuts: &[] }) == Some(Action::Voicemail) {
+            if show(ui, &Palette::dark(), &mut DialerState::default(), true, true, Extras { voicemail: Some(vm), hero: None, shortcuts: &[] }) == Some(Action::Voicemail) {
                 *clicked = true;
             }
         });

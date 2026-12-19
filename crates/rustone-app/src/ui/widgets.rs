@@ -1,6 +1,6 @@
 //! Small custom widgets shared by the pages.
 
-use egui::{Color32, CornerRadius, Response, Sense, Stroke, Ui, Vec2, WidgetInfo, WidgetType, vec2};
+use egui::{Color32, CornerRadius, Response, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, WidgetType, vec2};
 use fastframe_fonts::Weight;
 
 use crate::icons::Icon;
@@ -40,6 +40,12 @@ pub fn round_icon_button(ui: &mut Ui, diameter: f32, fill: Color32, icon: Icon, 
         } else {
             (ui.visuals().widgets.inactive.bg_fill.gamma_multiply(0.6), ui.visuals().widgets.noninteractive.fg_stroke.color.gamma_multiply(0.45))
         };
+        if ui.is_enabled() {
+            // A soft halo, so the primary buttons glow like the mockup.
+            for (extra, alpha) in [(5.0_f32, 0.10), (10.0, 0.06), (16.0, 0.03)] {
+                ui.painter().circle_filled(rect.center(), diameter / 2.0 + extra, fill.gamma_multiply(alpha));
+            }
+        }
         ui.painter().circle_filled(rect.center(), diameter / 2.0, fill);
         let glyph = diameter * 0.4;
         icon.image(tint, glyph).paint_at(ui, egui::Rect::from_center_size(rect.center(), Vec2::splat(glyph)));
@@ -47,7 +53,8 @@ pub fn round_icon_button(ui: &mut Ui, diameter: f32, fill: Color32, icon: Icon, 
     response.on_hover_text(label)
 }
 
-/// A keypad key: the digit, with its letters underneath.
+/// A keypad key: a flat rounded-square tile with the digit, and its
+/// letters underneath.
 pub fn dial_key(ui: &mut Ui, p: &Palette, diameter: f32, digit: &str, letters: &str) -> Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(diameter), Sense::click());
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), digit));
@@ -55,7 +62,7 @@ pub fn dial_key(ui: &mut Ui, p: &Palette, diameter: f32, digit: &str, letters: &
         let t = hover_t(ui, &response);
         let fill = lerp_color(p.surface, p.surface_active, t);
         let painter = ui.painter();
-        painter.circle_filled(rect.center(), diameter / 2.0, fill);
+        painter.rect(rect, CornerRadius::same(RADIUS), fill, Stroke::new(1.0, p.outline), StrokeKind::Inside);
         let digit_y = if letters.is_empty() { rect.center().y } else { rect.center().y - 6.0 };
         painter.text(
             egui::pos2(rect.center().x, digit_y),

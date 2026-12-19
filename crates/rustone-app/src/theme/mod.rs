@@ -11,10 +11,10 @@ use fastframe_fonts::Weight;
 use fastframe_theme::Base;
 use rustone_core::settings::ThemePreference;
 
-/// Corner radius for buttons, fields and list rows.
-pub const RADIUS: u8 = 10;
+/// Corner radius for buttons, fields, list rows and keypad keys.
+pub const RADIUS: u8 = 12;
 /// Corner radius for cards and windows.
-pub const CARD_RADIUS: u8 = 14;
+pub const CARD_RADIUS: u8 = 18;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Palette {
@@ -52,49 +52,50 @@ const fn rgba(hex: u32, alpha: u8) -> Color32 {
 }
 
 impl Palette {
-    /// Dark: a #1e1e2e base with muted, Catppuccin-like accents.
+    /// Dark: the "Aurora Console" canvas — a near-black indigo base with
+    /// glass surfaces stepping up from it and one electric-blue accent.
     pub const fn dark() -> Self {
         Self {
             dark: true,
-            window: rgb(0x1e1e2e),
-            panel: rgb(0x181825),
-            surface: rgb(0x2a2b3d),
-            surface_hover: rgb(0x34364a),
-            surface_active: rgb(0x414359),
-            outline: rgb(0x3a3c52),
-            text: rgb(0xe2e6f7),
-            secondary: rgb(0xb4bad2),
-            dim: rgb(0x8a90aa),
-            accent: rgb(0x89b4fa),
-            accent_hover: rgb(0xa4c4fb),
-            on_accent: rgb(0x11111b),
-            danger: rgb(0xf38ba8),
-            warning: rgb(0xf9e2af),
-            success: rgb(0xa6e3a1),
+            window: rgb(0x070913),
+            panel: rgb(0x11131d),
+            surface: rgb(0x14161f),
+            surface_hover: rgb(0x1b1d26),
+            surface_active: rgb(0x2a2b34),
+            outline: rgb(0x242838),
+            text: rgb(0xf8fafc),
+            secondary: rgb(0x94a3b8),
+            dim: rgb(0x64748b),
+            accent: rgb(0x4763f5),
+            accent_hover: rgb(0x5b78ff),
+            on_accent: rgb(0xffffff),
+            danger: rgb(0xef4444),
+            warning: rgb(0xf59e0b),
+            success: rgb(0x10b981),
             overlay: rgba(0x000000, 0x99),
             shadow: rgba(0x000000, 0x70),
         }
     }
 
-    /// Light: off-white surfaces and high-contrast text.
+    /// Light: the same console on a grey page with white glass cards.
     pub const fn light() -> Self {
         Self {
             dark: false,
-            window: rgb(0xfbfbfd),
-            panel: rgb(0xf1f2f7),
-            surface: rgb(0xe9ebf2),
-            surface_hover: rgb(0xdfe2ec),
-            surface_active: rgb(0xd2d6e3),
-            outline: rgb(0xd5d8e2),
-            text: rgb(0x1b1e2b),
-            secondary: rgb(0x474d61),
-            dim: rgb(0x6e7489),
-            accent: rgb(0x2563eb),
-            accent_hover: rgb(0x1d4fd0),
+            window: rgb(0xf4f6fb),
+            panel: rgb(0xffffff),
+            surface: rgb(0xeef0f6),
+            surface_hover: rgb(0xe6e9f1),
+            surface_active: rgb(0xdbdfea),
+            outline: rgb(0xdde1ec),
+            text: rgb(0x0d1020),
+            secondary: rgb(0x454c63),
+            dim: rgb(0x6a7290),
+            accent: rgb(0x2f52e0),
+            accent_hover: rgb(0x2443c4),
             on_accent: rgb(0xffffff),
-            danger: rgb(0xc8102e),
-            warning: rgb(0xa15c00),
-            success: rgb(0x1f8a3b),
+            danger: rgb(0xd32039),
+            warning: rgb(0x8a5100),
+            success: rgb(0x12805c),
             overlay: rgba(0x000000, 0x55),
             shadow: rgba(0x000000, 0x30),
         }
@@ -141,7 +142,7 @@ impl fastframe_theme::Palette for Palette {
     fn derive(&mut self, given: &BTreeSet<&str>) {
         // Files written for other fastframe apps don't know `success`.
         if !given.contains("success") && given.contains("accent") {
-            self.success = if self.dark { rgb(0xa6e3a1) } else { rgb(0x1f8a3b) };
+            self.success = if self.dark { rgb(0x10b981) } else { rgb(0x12805c) };
         }
     }
 }
@@ -175,9 +176,9 @@ pub fn apply(ctx: &egui::Context, p: &Palette, rendering: &fastframe_text::TextR
     // window), and must never fall back to egui's default style.
     ctx.all_styles_mut(|style| {
         style.visuals = visuals.clone();
-        style.spacing.item_spacing = vec2(8.0, 8.0);
-        style.spacing.button_padding = vec2(12.0, 6.0);
-        style.spacing.interact_size.y = 30.0;
+        style.spacing.item_spacing = vec2(8.0, 10.0);
+        style.spacing.button_padding = vec2(14.0, 8.0);
+        style.spacing.interact_size.y = 32.0;
         style.spacing.window_margin = egui::Margin::same(16);
         style.text_styles = [
             (TextStyle::Small, Weight::Regular.font_id(12.0)),
@@ -206,8 +207,8 @@ fn visuals(p: &Palette) -> Visuals {
     v.window_stroke = Stroke::new(1.0, p.outline);
     v.window_corner_radius = CornerRadius::same(CARD_RADIUS);
     v.menu_corner_radius = radius;
-    v.window_shadow = Shadow { offset: [0, 8], blur: 24, spread: 0, color: p.shadow };
-    v.popup_shadow = Shadow { offset: [0, 4], blur: 12, spread: 0, color: p.shadow };
+    v.window_shadow = Shadow { offset: [0, 12], blur: 32, spread: 0, color: p.shadow };
+    v.popup_shadow = Shadow { offset: [0, 6], blur: 18, spread: 0, color: p.shadow };
     v.selection.bg_fill = p.accent.gamma_multiply(0.35);
     v.selection.stroke = Stroke::new(1.0, p.accent);
     v.text_cursor.stroke = Stroke::new(2.0, p.accent);
